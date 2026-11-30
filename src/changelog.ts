@@ -3,6 +3,16 @@ export type Release = { version: string; title: string; items: [string, string][
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.7.3",
+    title: "Smoother controls",
+    items: [
+      ["Matching dropdowns", "Lists in Settings, the preparation screen and the player now look like the rest of the app."],
+      ["Steadier pop-ups", "Welcome, What's new and grammar windows keep the keyboard inside. Esc or a click outside closes them."],
+      ["Sliding highlights", "The side menu and tabs glide to your choice, and vocabulary counts count up."],
+      ["Player buttons", "No longer overlap when the window is narrow."],
+    ],
+  },
+  {
     version: "0.7.0",
     title: "Study tools",
     items: [
