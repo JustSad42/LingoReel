@@ -2,36 +2,33 @@ import { useEffect, useState } from "react";
 import { api, Conjugation, TenseExample, TENSE_NAMES, tenseNames } from "../api";
 import { CONJ_CORE, CONJ_PERSONS, CONJ_ROWS, grammarNote, ROW_TENSE } from "../grammar";
 import Icon from "../Icon";
+import { Dialog } from "radix-ui";
 
-/** A centred window over the player or a page. */
+/** A centred window over the player or a page. Focus stays inside it until it closes. */
 export function Modal({ title, sub, onClose, children, wide }: { title: React.ReactNode; sub?: React.ReactNode; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
-  useEffect(() => {
-    const h = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        e.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", h, true);
-    return () => window.removeEventListener("keydown", h, true);
-  }, [onClose]);
   return (
-    <div className="modal-scrim" onClick={(e) => { e.stopPropagation(); onClose(); }}>
-      <div className={"modal" + (wide ? " wide" : "")} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
-        <div className="modal-head">
-          <div>
-            <h2>{title}</h2>
-            {sub && <div className="muted">{sub}</div>}
-          </div>
-          <div className="spacer" />
-          <button className="icon-btn small" onClick={onClose} title="Close (Esc)">
-            <Icon name="close" size={16} />
-          </button>
-        </div>
-        <div className="modal-body">{children}</div>
-      </div>
-    </div>
+    <Dialog.Root open onOpenChange={(o) => !o && onClose()}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="modal-scrim" onClick={(e) => { e.stopPropagation(); onClose(); }}>
+          {/* closing on an outside click is the scrim's job: closing on pointer-down would let the click reach the player */}
+          <Dialog.Content className={"modal" + (wide ? " wide" : "")} aria-describedby={undefined}
+            onOpenAutoFocus={(e) => { e.preventDefault(); (e.currentTarget as HTMLElement).focus(); }} onClick={(e) => e.stopPropagation()}
+            onInteractOutside={(e) => e.preventDefault()} onEscapeKeyDown={(e) => e.stopPropagation()}>
+            <div className="modal-head">
+              <div>
+                <Dialog.Title asChild><h2>{title}</h2></Dialog.Title>
+                {sub && <div className="muted">{sub}</div>}
+              </div>
+              <div className="spacer" />
+              <button className="icon-btn small" onClick={onClose} title="Close (Esc)">
+                <Icon name="close" size={16} />
+              </button>
+            </div>
+            <div className="modal-body">{children}</div>
+          </Dialog.Content>
+        </Dialog.Overlay>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }
 

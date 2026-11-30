@@ -122,7 +122,7 @@ export default function Review() {
 
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
-      if (!card) return;
+      if (!card || e.defaultPrevented || (e.target as Element).closest?.('[role="dialog"], [role="combobox"], [role="listbox"]')) return;
       if ((e.target as HTMLElement).tagName === "INPUT") {
         if (e.key === "Enter") {
           e.preventDefault();

@@ -16,6 +16,7 @@ import Backdrop from "./Backdrop";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { Changes, Tour } from "./views/Welcome";
 import { changesSince, Release } from "./changelog";
+import { Pill } from "./ui";
 
 /** Zoom currently applied to the webview. */
 let zoom = 1;
@@ -205,6 +206,12 @@ export default function App() {
             <img className="logo" src="/logo.png" alt="LingoReel" />
             {tabs.map(([id, label, icon]) => (
               <button key={id} className={view === id ? "rail-item active" : "rail-item"} onClick={() => setView(id)}>
+                {view === id && (
+                  <>
+                    <Pill id="rail-glow" className="rail-glow" />
+                    <Pill id="rail-bar" className="rail-bar" />
+                  </>
+                )}
                 <Icon name={icon} size={21} />
                 <span>{label}</span>
                 {id === "review" && dueCount > 0 && <em className="badge">{dueCount}</em>}

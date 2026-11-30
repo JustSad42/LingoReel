@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, Card, fmtInterval, LANGS, STATUS } from "../api";
 import { useApp } from "../App";
+import { Count, Pill } from "../ui";
 
 export default function Words() {
   const { settings, words, setWords, toast } = useApp();
@@ -48,15 +49,15 @@ export default function Words() {
       <h1>Vocabulary · {LANGS[lang] || lang}</h1>
       <div className="stat-row">
         <div className="stat">
-          <strong>{counts[2]}</strong>
+          <strong><Count value={counts[2]} /></strong>
           <span>known</span>
         </div>
         <div className="stat">
-          <strong>{counts[1]}</strong>
+          <strong><Count value={counts[1]} /></strong>
           <span>learning</span>
         </div>
         <div className="stat">
-          <strong>{cards.length}</strong>
+          <strong><Count value={cards.length} /></strong>
           <span>saved for review</span>
         </div>
       </div>
@@ -79,9 +80,11 @@ export default function Words() {
       <div className="row tabs-row">
         <button className={tab === "words" ? "tab active" : "tab"} onClick={() => setTab("words")}>
           Tracked words
+          {tab === "words" && <Pill id="words-tab" className="tab-line" />}
         </button>
         <button className={tab === "cards" ? "tab active" : "tab"} onClick={() => setTab("cards")}>
           Saved for review
+          {tab === "cards" && <Pill id="words-tab" className="tab-line" />}
         </button>
       </div>
 

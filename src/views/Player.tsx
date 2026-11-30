@@ -10,6 +10,7 @@ import { useApp } from "../App";
 import Icon from "../Icon";
 import Backdrop from "../Backdrop";
 import { ConjugationModal, GrammarModal } from "./Study";
+import { Pick, Pill } from "../ui";
 
 const PANEL_W = 420;
 const TEXT_CODECS = ["subrip", "srt", "ass", "ssa", "mov_text", "tx3g", "webvtt", "vtt", "text"];
@@ -966,7 +967,7 @@ export default function Player({ media, onExit }: { media: MediaReq; onExit: () 
   // ---------- keyboard and mouse ----------
   const keyHandler = useRef<(e: KeyboardEvent) => void>(() => {});
   keyHandler.current = (e: KeyboardEvent) => {
-    if ((e.target as HTMLElement).tagName === "INPUT" || (e.target as HTMLElement).tagName === "SELECT") return;
+    if (e.defaultPrevented || (e.target as Element).closest?.('input, select, [role="combobox"], [role="listbox"], [role="dialog"]')) return;
     if (grammar || conj) return;
     if (phase !== "playing") {
       if (e.key === "Escape") exit();
@@ -1149,7 +1150,7 @@ export default function Player({ media, onExit }: { media: MediaReq; onExit: () 
               </p>
               <label>
                 {langName} subtitles
-                <select value={targetSub} onChange={(e) => setTargetSub(e.target.value)}>
+                <Pick value={targetSub} onChange={(e) => setTargetSub(e.target.value)}>
                   <option value="auto">{hasAuto(lang) ? "Automatic (best track)" : "Automatic"}</option>
                   {canListen && !foreignAudio && <option value="whisper">Write them from the audio (speech recognition)</option>}
                   {foreignAudio && llm && <option value="translate">Translate the {spokenName} subtitles (local model)</option>}
@@ -1158,11 +1159,11 @@ export default function Player({ media, onExit }: { media: MediaReq; onExit: () 
                       {trackLabel(t)}
                     </option>
                   ))}
-                </select>
+                </Pick>
               </label>
               <label>
                 English subtitles
-                <select value={nativeSub} onChange={(e) => setNativeSub(e.target.value)}>
+                <Pick value={nativeSub} onChange={(e) => setNativeSub(e.target.value)}>
                   <option value="auto">Automatic</option>
                   <option value="none">None</option>
                   {targets.map((t) => (
@@ -1170,15 +1171,15 @@ export default function Player({ media, onExit }: { media: MediaReq; onExit: () 
                       {trackLabel(t)}
                     </option>
                   ))}
-                </select>
+                </Pick>
               </label>
               {foreignAudio && llm && (
                 <label>
                   If the local model translates
-                  <select value={style} onChange={(e) => setStyle(e.target.value)}>
+                  <Pick value={style} onChange={(e) => setStyle(e.target.value)}>
                     <option value="natural">Natural, like real subtitles</option>
                     <option value="beginner">Beginner: short sentences and common words</option>
-                  </select>
+                  </Pick>
                 </label>
               )}
               <label className="check">
@@ -1725,21 +1726,21 @@ export default function Player({ media, onExit }: { media: MediaReq; onExit: () 
               )}
             </div>
             <div className="group right">
-              <select value={baseSpeed} onChange={(e) => changeSpeed(+e.target.value)} title="Speed ([ and ])">
+              <Pick value={baseSpeed} onChange={(e) => changeSpeed(+e.target.value)} title="Speed ([ and ])">
                 {SPEEDS.map((v) => (
                   <option key={v} value={v}>
                     {v}×
                   </option>
                 ))}
-              </select>
+              </Pick>
               {audioTracks.length > 1 && (
-                <select className="audio-select" value={aid ?? ""} onChange={(e) => pickAudio(+e.target.value)} title="Audio language. Your choice is remembered for this series.">
+                <Pick className="audio-select" value={aid ?? ""} onChange={(e) => pickAudio(+e.target.value)} title="Audio language. Your choice is remembered for this series.">
                   {audioTracks.map((t) => (
                     <option key={t.id} value={t.id}>
                       {trackName(t)}
                     </option>
                   ))}
-                </select>
+                </Pick>
               )}
               <button className="icon-btn" onClick={toggleMute} title="Mute (V)">
                 <Icon name={muted || volume === 0 ? "mute" : "volume"} />
@@ -1778,9 +1779,9 @@ export default function Player({ media, onExit }: { media: MediaReq; onExit: () 
       {panelOpen && (
         <aside className="panel" style={{ width: PANEL_W }} onClick={(e) => e.stopPropagation()}>
           <div className="panel-tabs">
-            <button className={panel === "transcript" ? "tab active" : "tab"} onClick={() => setPanel("transcript")}>Transcript</button>
-            <button className={panel === "words" ? "tab active" : "tab"} onClick={() => setPanel("words")}>Words</button>
-            <button className={panel === "mine" ? "tab active" : "tab"} onClick={() => setPanel("mine")}>Easy lines</button>
+            <button className={panel === "transcript" ? "tab active" : "tab"} onClick={() => setPanel("transcript")}>Transcript{panel === "transcript" && <Pill id="panel-tab" className="tab-line" />}</button>
+            <button className={panel === "words" ? "tab active" : "tab"} onClick={() => setPanel("words")}>Words{panel === "words" && <Pill id="panel-tab" className="tab-line" />}</button>
+            <button className={panel === "mine" ? "tab active" : "tab"} onClick={() => setPanel("mine")}>Easy lines{panel === "mine" && <Pill id="panel-tab" className="tab-line" />}</button>
             <div className="spacer" />
             <button className="icon-btn small" onClick={() => setPanel("none")}><Icon name="close" size={16} /></button>
           </div>

@@ -1,4 +1,5 @@
 const PATHS: Record<string, JSX.Element> = {
+  down: <path d="m6 9 6 6 6-6" />,
   library: (
     <>
       <rect x="3" y="3" width="7" height="7" rx="1.5" />

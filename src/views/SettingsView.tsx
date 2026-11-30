@@ -3,6 +3,7 @@ import { check } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { api, LANGS, LEARN_LANGS } from "../api";
 import { useApp } from "../App";
+import { Pick } from "../ui";
 
 export default function SettingsView() {
   const { settings, save, toast, showTour, showChanges } = useApp();
@@ -67,31 +68,31 @@ export default function SettingsView() {
         {toggle("genderColors", "Colour nouns by gender", "blue for masculine, pink for feminine, green for neuter (C)")}
         <label>
           {langName} line
-          <select value={settings.subMode} onChange={(e) => save({ subMode: e.target.value })}>
+          <Pick value={settings.subMode} onChange={(e) => save({ subMode: e.target.value })}>
             <option value="full">Every word shown equally</option>
             <option value="focus">Words you know are dimmed, new words stand out</option>
             <option value="listen">Shown only after the line has been spoken</option>
             <option value="mixed">Mixed: the English line with the words you know in {langName}</option>
-          </select>
+          </Pick>
         </label>
         <label>
           English line
-          <select value={settings.english} onChange={(e) => save({ english: e.target.value })}>
+          <Pick value={settings.english} onChange={(e) => save({ english: e.target.value })}>
             <option value="show">Always shown</option>
             <option value="blur">Blurred until you click it or press E</option>
             <option value="hide">Hidden</option>
-          </select>
+          </Pick>
         </label>
         <label>
           Interface size
-          <select value={settings.uiScale} onChange={(e) => save({ uiScale: e.target.value })}>
+          <Pick value={settings.uiScale} onChange={(e) => save({ uiScale: e.target.value })}>
             <option value="auto">Automatic (fits the window)</option>
             {[0.85, 1, 1.15, 1.3, 1.5, 1.75, 2].map((z) => (
               <option key={z} value={String(z)}>
                 {Math.round(z * 100)}%
               </option>
             ))}
-          </select>
+          </Pick>
         </label>
         <label>
           Subtitle size: {settings.subSize}px
@@ -112,11 +113,11 @@ export default function SettingsView() {
         </label>
         <label>
           Subtitle font
-          <select value={settings.subFont} onChange={(e) => save({ subFont: e.target.value })}>
+          <Pick value={settings.subFont} onChange={(e) => save({ subFont: e.target.value })}>
             <option value="sans">Segoe UI (default)</option>
             <option value="serif">Georgia (serif, like printed subtitles)</option>
             <option value="bahn">Bahnschrift (narrow, very legible)</option>
-          </select>
+          </Pick>
         </label>
         {toggle("subOutline", "Outline the letters", "black edge around each letter; reads well with the box turned down")}
         {toggle("prepareNext", "Prepare the next episode while I watch", "so it is ready to study the moment the current one ends")}
@@ -135,10 +136,10 @@ export default function SettingsView() {
         )}
         <label>
           When the local model has to translate
-          <select value={settings.translateStyle} onChange={(e) => save({ translateStyle: e.target.value })}>
+          <Pick value={settings.translateStyle} onChange={(e) => save({ translateStyle: e.target.value })}>
             <option value="natural">Natural, like real subtitles</option>
             <option value="beginner">Beginner: short sentences and common words</option>
-          </select>
+          </Pick>
         </label>
         {toggle("readAloud", `Read each ${langName} line aloud`, "pauses after every line and reads it with the offline voice from Setup (L)")}
         {toggle("ttsSlow", "Read aloud slowly", "for words, lines and review cards")}
@@ -148,12 +149,12 @@ export default function SettingsView() {
         <h2>Review</h2>
         <label>
           Card style
-          <select value={settings.reviewStyle} onChange={(e) => save({ reviewStyle: e.target.value })}>
+          <Pick value={settings.reviewStyle} onChange={(e) => save({ reviewStyle: e.target.value })}>
             <option value="classic">Classic: see the line, recall the meaning</option>
             <option value="cloze">Fill in: type the missing word in the line</option>
             <option value="listen">Listening: hear the line first, then read it</option>
             <option value="mixed">Mix all three</option>
-          </select>
+          </Pick>
         </label>
       </section>
 
@@ -161,13 +162,13 @@ export default function SettingsView() {
         <h2>Languages</h2>
         <label>
           I am learning
-          <select value={settings.targetLang} onChange={(e) => save({ targetLang: e.target.value })}>
+          <Pick value={settings.targetLang} onChange={(e) => save({ targetLang: e.target.value })}>
             {LEARN_LANGS.map(([code, name]) => (
               <option key={code} value={code}>
                 {name}
               </option>
             ))}
-          </select>
+          </Pick>
         </label>
         <p className="muted">
           Each language has its own dictionary (downloaded in Setup) and its own vocabulary and review cards. For Spanish,
@@ -176,11 +177,11 @@ export default function SettingsView() {
         {settings.targetLang === "ja" && (
           <label>
             Japanese reading aid above each word
-            <select value={settings.reading} onChange={(e) => save({ reading: e.target.value })}>
+            <Pick value={settings.reading} onChange={(e) => save({ reading: e.target.value })}>
               <option value="romaji">Romaji (Latin letters), for listening and speaking</option>
               <option value="kana">Hiragana</option>
               <option value="none">None</option>
-            </select>
+            </Pick>
           </label>
         )}
       </section>
@@ -223,12 +224,12 @@ export default function SettingsView() {
         </p>
         <label>
           Model
-          <select value={settings.llmSize} onChange={(e) => save({ llmSize: e.target.value })}>
+          <Pick value={settings.llmSize} onChange={(e) => save({ llmSize: e.target.value })}>
             <option value="standard">Standard: Gemma 3 4B, needs about 4 GB of graphics memory</option>
             <option value="large" disabled={!comps.includes("llm-model-large")}>
               Better: Gemma 3 12B, needs about 9 GB{comps.includes("llm-model-large") ? "" : " (download it in Setup first)"}
             </option>
-          </select>
+          </Pick>
         </label>
         <label>
           Local endpoint (optional)
