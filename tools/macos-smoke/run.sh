@@ -8,6 +8,15 @@ mkdir -p "$evidence"
 sw_vers > "$evidence/macos-version.txt"
 test ! -e "$data"
 bash tools/macos-smoke/fixture.sh "$LINGOREEL_SMOKE_FIXTURE"
+python3 tools/macos-smoke/plex_fixture.py "$LINGOREEL_SMOKE_FIXTURE" "$evidence/plex-url.txt" \
+  > "$evidence/plex.log" 2>&1 &
+plex_pid=$!
+trap 'kill "$plex_pid" ${pid:+"$pid"} 2>/dev/null || true' EXIT
+for attempt in {1..10}; do
+  if [[ -s "$evidence/plex-url.txt" ]]; then break; fi
+  sleep 1
+done
+export LINGOREEL_SMOKE_PLEX_URL="$(cat "$evidence/plex-url.txt")"
 mkdir -p "$data/components/dict"
 asset="$RUNNER_TEMP/dict-fr.sqlite.gz"
 digest="$(gh release view data-v1 --repo "$GITHUB_REPOSITORY" --json assets \
@@ -24,6 +33,11 @@ import sys
 
 settings = {
     "folders": [os.environ["LINGOREEL_SMOKE_FIXTURE"]],
+    "plex": {
+        "name": "Loopback Plex fixture",
+        "url": os.environ["LINGOREEL_SMOKE_PLEX_URL"],
+        "token": "fixture-token",
+    },
     "tourDone": True,
     "lastVersion": json.load(open("src-tauri/tauri.conf.json"))["version"],
     "pauseOnHover": False,
@@ -36,9 +50,8 @@ with sqlite3.connect(sys.argv[1]) as db:
     db.execute("INSERT INTO settings VALUES('settings', ?)", (json.dumps(settings),))
 PY
 
-PATH=/usr/bin:/bin:/usr/sbin:/sbin src-tauri/target/debug/lingoreel > "$evidence/app.log" 2>&1 &
+/usr/bin/env -u GH_TOKEN PATH=/usr/bin:/bin:/usr/sbin:/sbin src-tauri/target/debug/lingoreel > "$evidence/app.log" 2>&1 &
 pid=$!
-trap 'kill "$pid" 2>/dev/null || true' EXIT
 result=""
 for attempt in {1..150}; do
   if ! kill -0 "$pid" 2>/dev/null; then break; fi
@@ -48,6 +61,9 @@ for attempt in {1..150}; do
   sleep 1
 done
 printf '%s\n' "${result:-App did not report a playback test result}" | tee "$evidence/result.txt"
+sqlite3 "$data/lingoreel.sqlite" \
+  "SELECT v FROM cache WHERE k='macos-smoke-dictionary'" > "$evidence/dictionary-install.txt"
+cat "$evidence/dictionary-install.txt"
 if window="$(swift tools/macos-smoke/window-id.swift "$pid")"; then
   screencapture -x -o -l "$window" "$evidence/player.png" || true
 fi

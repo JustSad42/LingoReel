@@ -29,6 +29,17 @@ async function runMacPlaybackSmoke(fixture) {
     await waitForText(".subs .native", "Hello!");
   };
 
+  const lookUpBonjour = async () => {
+    const word = document.querySelector(".subs .target .w");
+    const box = word.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    if (!word.contains(hit)) throw new Error("The subtitle word is covered");
+    hit.click();
+    await waitForText(".popup-word", "Bonjour");
+    await until(() => /hello|good morning/i.test(document.querySelector(".popup-body")?.textContent ?? ""),
+      "The offline dictionary did not show a definition");
+  };
+
   try {
     const unlisten = await event.listen("mpv", ({ payload }) => {
       if (payload.event === "property-change") track[payload.name] = payload.data;
@@ -78,15 +89,30 @@ async function runMacPlaybackSmoke(fixture) {
     document.querySelector("button.play").click();
     await until(() => track.pause === true, "Second video did not pause");
 
-    stage = "click a subtitle word";
-    const word = document.querySelector(".subs .target .w");
-    const box = word.getBoundingClientRect();
-    const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
-    if (!word.contains(hit)) throw new Error("The subtitle word is covered");
-    hit.click();
-    await waitForText(".popup-word", "Bonjour");
-    await until(() => /hello|good morning/i.test(document.querySelector(".popup-body")?.textContent ?? ""),
-      "The offline dictionary did not show a definition");
+    stage = "click a local subtitle word";
+    await lookUpBonjour();
+
+    stage = "Plex direct play against a loopback fixture";
+    key("Escape");
+    await until(() => !document.querySelector(".popup"), "The dictionary did not close");
+    key("Escape");
+    await click("Plex test library");
+    await play("Plex fixture");
+    await until(() => track["time-pos"] > 0.9 && track["time-pos"] < 3, "Plex playback did not advance");
+    document.querySelector("button.play").click();
+    await until(() => track.pause === true, "Plex video did not pause");
+    await lookUpBonjour();
+
+    let dictionary = "PASS";
+    try {
+      await Promise.race([
+        invoke("component_install", { id: "dict-pt" }),
+        sleep(25000).then(() => { throw new Error("Timed out after 25 seconds"); }),
+      ]);
+    } catch (error) {
+      dictionary = String(error);
+    }
+    await report("dictionary", dictionary);
     unlisten();
     await report("result", "PASS");
   } catch (error) {
