@@ -52,7 +52,20 @@ fn app_info(app: tauri::AppHandle, state: tauri::State<AppState>) -> Value {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(all(debug_assertions, target_os = "macos", feature = "macos-smoke-test"))]
+    let builder = builder.on_page_load(|webview, payload| {
+        if payload.event() == tauri::webview::PageLoadEvent::Finished && webview.label() == "main" {
+            if let Ok(fixture) = std::env::var("LINGOREEL_SMOKE_FIXTURE") {
+                let fixture = serde_json::to_string(&fixture).unwrap();
+                let script = include_str!("../../tools/macos-smoke/playback.js");
+                let _ = webview.eval(format!("{script}
+runMacPlaybackSmoke({fixture});"));
+            }
+        }
+    });
+
+    let app = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_process::init())

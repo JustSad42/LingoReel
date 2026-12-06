@@ -4,6 +4,9 @@ version = "0.7.3"
 description = "Learn languages by watching your own movies and series"
 edition = "2021"
 
+[features]
+macos-smoke-test = []
+
 [lib]
 name = "lingoreel_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
