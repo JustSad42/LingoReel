@@ -44,7 +44,8 @@ For separate French and English subtitles, place `Movie.fr.srt` and
 The preview concentrates on local video with bilingual subtitles and offline
 dictionary lookup. Whisper transcription, Piper, the local explanation model
 and microphone shadowing are outside this preview's tested features. Plex
-streaming still needs a separate account and playback check.
+direct play is checked against a local protocol fixture. Sign-in and streaming
+from a real Plex server still need verification.
 
 To build on an Apple silicon Mac with Xcode command line tools, Rust and
 Node.js 22, run the following commands.

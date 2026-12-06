@@ -44,10 +44,10 @@ async function runMacPlaybackSmoke(fixture) {
     const unlisten = await event.listen("mpv", ({ payload }) => {
       if (payload.event === "property-change") track[payload.name] = payload.data;
     });
-    stage = "detect media tools and dictionary";
-    const components = await invoke("components_status");
-    const missing = components.filter(({ required, installed }) => required && !installed);
-    if (missing.length) throw new Error("Setup is missing " + missing.map(({ id }) => id).join(", "));
+    stage = "first-run dictionary download";
+    await click("Download all");
+    await until(() => button("Go to library")?.disabled === false, "Setup did not complete", 45000);
+    await click("Go to library");
     stage = "sidecar playback";
     await click(fixture.split("/").pop());
     await play("LingoReel café");
@@ -103,16 +103,6 @@ async function runMacPlaybackSmoke(fixture) {
     await until(() => track.pause === true, "Plex video did not pause");
     await lookUpBonjour();
 
-    let dictionary = "PASS";
-    try {
-      await Promise.race([
-        invoke("component_install", { id: "dict-pt" }),
-        sleep(25000).then(() => { throw new Error("Timed out after 25 seconds"); }),
-      ]);
-    } catch (error) {
-      dictionary = String(error);
-    }
-    await report("dictionary", dictionary);
     unlisten();
     await report("result", "PASS");
   } catch (error) {

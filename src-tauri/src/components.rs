@@ -20,6 +20,12 @@ const LLM_LARGE_REPO: &str = "https://huggingface.co/bartowski/google_gemma-3-12
 /// SHA-256 of every file with a fixed version, by file name. Most of these are programs we then run:
 /// nothing is used unless it matches. Update the hash together with the version it belongs to.
 const PINNED: &[(&str, &str)] = &[
+    ("dict-de.sqlite.gz", "4accf62d7878d410206dc6e57b73f8e9e6d322414abef823294d6f740dcfc469"),
+    ("dict-es.sqlite.gz", "b177df1f423c0df4d636f8906f679532bf57660dc031864f6d0a2d33e76dfde4"),
+    ("dict-fr.sqlite.gz", "69718b58bc263281e05d579b94b5383368e165cd61f4e617fdd4bacabeafeb42"),
+    ("dict-it.sqlite.gz", "bbf97bd5dddeb159364b13537012961fcd236f199d0a2b78e4f7a79cac80719a"),
+    ("dict-ja.sqlite.gz", "1731418c023dbba659be67fa9fd0ac85787311c8812c3b05f0c755c3ab2b4d00"),
+    ("dict-pt.sqlite.gz", "a54adf77d2e8b227b350b3d61a9b9caaead2e4da4a5d4a97a0aebe4e08d62c83"),
     ("whisper-bin-x64.zip", "49dcc16de826f20bd53d44f947a1ae49dfa81f86cad67a64d80820cb192d674a"),
     ("whisper-cublas-12.4.0-bin-x64.zip", "443110ddaad70d4290ab2e77179e31cf712035bbc4fad56bb4519a90c917b39c"),
     ("llama-b12304-bin-win-vulkan-x64.zip", "d8b990953aca480412581521045a52f7263db84c5f2cbb89ada9aa47413ce6b1"),
@@ -437,6 +443,12 @@ async fn sources(state: &AppState, id: &str) -> anyhow::Result<Vec<Source>> {
         ))?],
         "llm-model-large" => vec![pinned(format!("{LLM_LARGE_REPO}/{LLM_LARGE_FILE}"))?],
         "llm-model" => vec![pinned(format!("{LLM_REPO}/{LLM_MODEL_FILE}"))?],
+        // These versioned files can be verified without an anonymous GitHub API call.
+        #[cfg(target_os = "macos")]
+        id if id.starts_with("dict-") => vec![pinned(format!(
+            "https://github.com/JustSad42/LingoReel/releases/download/data-v1/{id}.sqlite.gz"
+        ))?],
+        #[cfg(not(target_os = "macos"))]
         id if id.starts_with("dict-") => vec![ours(state, &format!("{id}.sqlite.gz")).await?],
         "piper" => vec![pinned(PIPER_URL.into())?],
         id if id.starts_with("voice-") => {
@@ -554,6 +566,9 @@ mod tests {
     fn every_fixed_file_has_a_checksum() {
         for (name, sha) in PINNED {
             assert!(sha.len() == 64 && sha.bytes().all(|b| b.is_ascii_hexdigit()), "{name}");
+        }
+        for (code, _, _) in LANGUAGES {
+            assert!(pinned(format!("dict-{code}.sqlite.gz")).is_ok());
         }
         for (_, folder, file) in VOICES {
             assert!(pinned(format!("{VOICE_BASE}/{folder}/{file}.onnx")).is_ok());

@@ -17,14 +17,7 @@ for attempt in {1..10}; do
   sleep 1
 done
 export LINGOREEL_SMOKE_PLEX_URL="$(cat "$evidence/plex-url.txt")"
-mkdir -p "$data/components/dict"
-asset="$RUNNER_TEMP/dict-fr.sqlite.gz"
-digest="$(gh release view data-v1 --repo "$GITHUB_REPOSITORY" --json assets \
-  --jq '.assets[] | select(.name == "dict-fr.sqlite.gz") | .digest')"
-[[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
-gh release download data-v1 --repo "$GITHUB_REPOSITORY" --pattern dict-fr.sqlite.gz --output "$asset"
-printf '%s  %s\n' "${digest#sha256:}" "$asset" | shasum -a 256 --check
-gzip -dc "$asset" > "$data/components/dict/dict-fr.sqlite"
+mkdir "$data"
 python3 - "$data/lingoreel.sqlite" <<'PY'
 import json
 import os
@@ -50,7 +43,7 @@ with sqlite3.connect(sys.argv[1]) as db:
     db.execute("INSERT INTO settings VALUES('settings', ?)", (json.dumps(settings),))
 PY
 
-/usr/bin/env -u GH_TOKEN PATH=/usr/bin:/bin:/usr/sbin:/sbin src-tauri/target/debug/lingoreel > "$evidence/app.log" 2>&1 &
+/usr/bin/env PATH=/usr/bin:/bin:/usr/sbin:/sbin src-tauri/target/debug/lingoreel > "$evidence/app.log" 2>&1 &
 pid=$!
 result=""
 for attempt in {1..150}; do
@@ -61,9 +54,6 @@ for attempt in {1..150}; do
   sleep 1
 done
 printf '%s\n' "${result:-App did not report a playback test result}" | tee "$evidence/result.txt"
-sqlite3 "$data/lingoreel.sqlite" \
-  "SELECT v FROM cache WHERE k='macos-smoke-dictionary'" > "$evidence/dictionary-install.txt"
-cat "$evidence/dictionary-install.txt"
 if window="$(swift tools/macos-smoke/window-id.swift "$pid")"; then
   screencapture -x -o -l "$window" "$evidence/player.png" || true
 fi
