@@ -2325,6 +2325,7 @@ name = "lingoreel"
 version = "0.7.3"
 dependencies = [
  "anyhow",
+ "cc",
  "encoding_rs",
  "flate2",
  "futures-util",

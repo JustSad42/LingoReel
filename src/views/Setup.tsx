@@ -7,7 +7,7 @@ import Icon from "../Icon";
 type Progress = { id: string; done: number; total: number; stage: string };
 
 export default function Setup({ onDone }: { onDone: () => void }) {
-  const { toast, save, settings } = useApp();
+  const { toast, save, settings, macPreview } = useApp();
   const [comps, setComps] = useState<Component[]>([]);
   const [progress, setProgress] = useState<Record<string, Progress>>({});
   const [busy, setBusy] = useState<Set<string>>(new Set());
@@ -50,6 +50,7 @@ export default function Setup({ onDone }: { onDone: () => void }) {
 
   const missing = (pred: (c: Component) => boolean) => comps.filter((c) => !c.installed && pred(c)).map((c) => c.id);
   const requiredMissing = missing((c) => c.required);
+  const requiredDownloads = missing((c) => c.required && !c.external);
   const speech = ["whisper", "whisper-model"];
   const llm = ["llama", "llm-model"];
   const light = settings.whisperSize === "small";
@@ -103,12 +104,14 @@ export default function Setup({ onDone }: { onDone: () => void }) {
                   <span className="ok">
                     <Icon name="check" size={15} /> Installed
                   </span>
-                  {!c.note && (
+                  {!c.note && !c.external && (
                     <button className="ghost small" onClick={() => remove(c.id)}>
                       Remove
                     </button>
                   )}
                 </>
+              ) : c.external ? (
+                <span className="muted">Homebrew required</span>
               ) : (
                 <button className="small" onClick={() => install([c.id])}>
                   Download ({c.size_mb >= 1000 ? (c.size_mb / 1000).toFixed(1) + " GB" : c.size_mb + " MB"})
@@ -132,9 +135,11 @@ export default function Setup({ onDone }: { onDone: () => void }) {
     <div className="page narrow">
       <h1>Setup</h1>
       <p className="muted">
-        LingoReel downloads its engines and data once, then works offline. Everything is stored on this PC.
+        {macPreview
+          ? "Install the media tools with Homebrew and download a dictionary for offline lookup."
+          : "LingoReel downloads its engines and data once, then works offline. Everything is stored on this PC."}
       </p>
-      {firstRun && comps.length > 0 && (
+      {!macPreview && firstRun && comps.length > 0 && (
         <section className="card quick">
           <h2>Choose how to start</h2>
           <div className="quick-grid">
@@ -157,9 +162,12 @@ export default function Setup({ onDone }: { onDone: () => void }) {
         "Required",
         "The player, subtitle reader and dictionary.",
         comps.filter((c) => c.required || c.id.startsWith("dict-")),
-        allBtn(requiredMissing, "Download all"),
+        allBtn(requiredDownloads, "Download all"),
       )}
-      {group(
+      {macPreview && comps.some((c) => c.external && !c.installed) && (
+        <button type="button" onClick={refresh}>Check Homebrew installations</button>
+      )}
+      {!macPreview && group(
         "Word-by-word timing",
         "Listens to each video once so every word lights up exactly when it is spoken, fixes badly timed subtitles, and can write subtitles when a video has none.",
         comps.filter((c) => speech.includes(c.id)),
@@ -175,7 +183,7 @@ export default function Setup({ onDone }: { onDone: () => void }) {
           {allBtn(missing((c) => speech.includes(c.id)), "Download both")}
         </div>,
       )}
-      {group(
+      {!macPreview && group(
         "Phrase explanations (optional)",
         "A small language model that runs on your own graphics card to explain idioms and grammar. No internet or account needed once downloaded.",
         comps.filter((c) => llm.includes(c.id) || c.id === "llm-model-large"),
@@ -199,7 +207,7 @@ export default function Setup({ onDone }: { onDone: () => void }) {
             onDone();
           }}
         >
-          {requiredMissing.length > 0 ? "Download the required items to continue" : "Go to library"}
+          {requiredMissing.length > 0 ? (macPreview ? "Install the required items to continue" : "Download the required items to continue") : "Go to library"}
         </button>
       </div>
     </div>

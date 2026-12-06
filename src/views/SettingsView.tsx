@@ -6,12 +6,12 @@ import { useApp } from "../App";
 import { Pick } from "../ui";
 
 export default function SettingsView() {
-  const { settings, save, toast, showTour, showChanges } = useApp();
+  const { settings, save, toast, showTour, showChanges, macPreview } = useApp();
   const [comps, setComps] = useState<string[]>([]);
   useEffect(() => {
     api.components().then((c) => setComps(c.filter((x) => x.installed).map((x) => x.id)));
   }, []);
-  const [info, setInfo] = useState({ version: "", dataDir: "", nvidia: false });
+  const [info, setInfo] = useState({ version: "", dataDir: "", nvidia: false, macPreview: false });
   const [checking, setChecking] = useState(false);
 
   useEffect(() => {
@@ -246,9 +246,11 @@ export default function SettingsView() {
         <div className="row">
           <span>LingoReel {info.version}</span>
           <div className="spacer" />
-          <button className="small" disabled={checking} onClick={checkUpdate}>
-            {checking ? "Checking…" : "Check for updates"}
-          </button>
+          {!macPreview && (
+            <button className="small" disabled={checking} onClick={checkUpdate}>
+              {checking ? "Checking…" : "Check for updates"}
+            </button>
+          )}
         </div>
         <div className="row">
           <button className="small" onClick={showChanges}>

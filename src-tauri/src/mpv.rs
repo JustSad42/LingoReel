@@ -1,29 +1,122 @@
-//! mpv runs as a child process drawing into our window (behind the transparent web UI)
-//! and is driven over its JSON IPC pipe.
-use crate::components;
-use crate::util::{cmd, Res};
+//! The player backend and its shared JSON IPC transport.
+use crate::util::Res;
+#[cfg(windows)]
+use crate::{components, util::cmd};
 use crate::AppState;
-use anyhow::{anyhow, Context};
+use anyhow::anyhow;
+#[cfg(windows)]
+use anyhow::Context;
 use serde_json::{json, Value};
-use tauri::{AppHandle, Emitter, Manager, State};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tauri::{AppHandle, Emitter, State};
+#[cfg(windows)]
+use tauri::Manager;
+use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::sync::mpsc;
 
+#[cfg(target_os = "macos")]
+#[path = "mpv_macos.rs"]
+mod macos;
+#[cfg(target_os = "macos")]
+use macos::spawn;
+
 pub struct Mpv {
+    ipc: Ipc,
+    #[cfg(windows)]
     child: tokio::process::Child,
-    tx: mpsc::UnboundedSender<String>,
+    #[cfg(target_os = "macos")]
+    player: Option<macos::Player>,
+    #[cfg(target_os = "macos")]
+    _socket: macos::SocketDir,
 }
 
 impl Mpv {
     pub fn send(&self, command: Value) {
+        self.ipc.send(command);
+    }
+
+    fn alive(&mut self) -> bool {
+        #[cfg(windows)]
+        return matches!(self.child.try_wait(), Ok(None));
+
+        #[cfg(target_os = "macos")]
+        return self.player.is_some() && !self.ipc.reader.is_finished();
+
+        #[cfg(not(any(windows, target_os = "macos")))]
+        false
+    }
+
+    pub fn kill(&mut self) {
+        #[cfg(windows)]
+        let _ = self.child.start_kill();
+        #[cfg(target_os = "macos")]
+        {
+            self.player.take();
+        }
+    }
+}
+
+struct Ipc {
+    tx: mpsc::UnboundedSender<String>,
+    reader: tokio::task::JoinHandle<()>,
+    writer: tokio::task::JoinHandle<()>,
+}
+
+impl Drop for Ipc {
+    fn drop(&mut self) {
+        self.reader.abort();
+        self.writer.abort();
+    }
+}
+
+impl Ipc {
+    fn send(&self, command: Value) {
         let _ = self.tx.send(json!({ "command": command }).to_string());
     }
-    fn alive(&mut self) -> bool {
-        matches!(self.child.try_wait(), Ok(None))
+
+    fn new(app: &AppHandle, client: impl AsyncRead + AsyncWrite + Unpin + Send + 'static) -> Self {
+        let (reader, mut writer) = tokio::io::split(client);
+        let (tx, mut rx) = mpsc::unbounded_channel::<String>();
+        let writer = tokio::spawn(async move {
+            while let Some(line) = rx.recv().await {
+                if writer.write_all(line.as_bytes()).await.is_err() || writer.write_all(b"\n").await.is_err() {
+                    break;
+                }
+            }
+        });
+        let app = app.clone();
+        let reader = tokio::spawn(async move {
+            let mut lines = BufReader::new(reader).lines();
+            while let Ok(Some(line)) = lines.next_line().await {
+                if let Ok(v) = serde_json::from_str::<Value>(&line) {
+                    if v.get("event").is_some() {
+                        let _ = app.emit("mpv", v);
+                    }
+                }
+            }
+            let _ = app.emit("mpv", json!({"event": "closed"}));
+        });
+        let ipc = Self { tx, reader, writer };
+        for (i, prop) in OBSERVED.iter().enumerate() {
+            ipc.send(json!(["observe_property", i + 1, prop]));
+        }
+        ipc
     }
-    pub fn kill(&mut self) {
-        let _ = self.child.start_kill();
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+async fn connect<T, F: std::future::Future<Output = std::io::Result<T>>>(
+    mut open: impl FnMut() -> F,
+    name: &str,
+) -> anyhow::Result<T> {
+    let mut error = None;
+    for _ in 0..100 {
+        match open().await {
+            Ok(client) => return Ok(client),
+            Err(err) => error = Some(err),
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
+    Err(anyhow!("mpv did not open its control {name}: {}", error.unwrap()))
 }
 
 const OBSERVED: &[&str] = &[
@@ -31,6 +124,7 @@ const OBSERVED: &[&str] = &[
     "paused-for-cache",
 ];
 
+#[cfg(windows)]
 async fn spawn(app: &AppHandle, state: &AppState) -> anyhow::Result<Mpv> {
     let exe = components::require(state, "mpv")?;
     let window = app.get_webview_window("main").context("no main window")?;
@@ -63,46 +157,16 @@ async fn spawn(app: &AppHandle, state: &AppState) -> anyhow::Result<Mpv> {
         .spawn()
         .context("starting mpv")?;
 
-    // The pipe appears a moment after the process starts.
-    let mut client = None;
-    for _ in 0..100 {
-        match tokio::net::windows::named_pipe::ClientOptions::new().open(&pipe) {
-            Ok(c) => {
-                client = Some(c);
-                break;
-            }
-            Err(_) => tokio::time::sleep(std::time::Duration::from_millis(50)).await,
-        }
-    }
-    let client = client.ok_or_else(|| anyhow!("mpv did not open its control pipe"))?;
-    let (reader, mut writer) = tokio::io::split(client);
-    let (tx, mut rx) = mpsc::unbounded_channel::<String>();
+    let client = connect(
+        || std::future::ready(tokio::net::windows::named_pipe::ClientOptions::new().open(&pipe)),
+        "pipe",
+    ).await?;
+    Ok(Mpv { ipc: Ipc::new(app, client), child })
+}
 
-    tauri::async_runtime::spawn(async move {
-        while let Some(line) = rx.recv().await {
-            if writer.write_all(line.as_bytes()).await.is_err() || writer.write_all(b"\n").await.is_err() {
-                break;
-            }
-        }
-    });
-    let app2 = app.clone();
-    tauri::async_runtime::spawn(async move {
-        let mut lines = BufReader::new(reader).lines();
-        while let Ok(Some(line)) = lines.next_line().await {
-            if let Ok(v) = serde_json::from_str::<Value>(&line) {
-                if v.get("event").is_some() {
-                    let _ = app2.emit("mpv", v);
-                }
-            }
-        }
-        let _ = app2.emit("mpv", json!({"event": "closed"}));
-    });
-
-    let mpv = Mpv { child, tx };
-    for (i, prop) in OBSERVED.iter().enumerate() {
-        mpv.send(json!(["observe_property", i + 1, prop]));
-    }
-    Ok(mpv)
+#[cfg(not(any(windows, target_os = "macos")))]
+async fn spawn(_: &AppHandle, _: &AppState) -> anyhow::Result<Mpv> {
+    anyhow::bail!("The embedded player is unavailable on this platform")
 }
 
 /// Start mpv if it is not running.
@@ -129,8 +193,11 @@ pub async fn mpv_cmd(state: State<'_, AppState>, args: Value) -> Res<()> {
 #[tauri::command]
 pub async fn mpv_stop(state: State<'_, AppState>) -> Res<()> {
     if let Some(mut m) = state.mpv.lock().await.take() {
-        m.send(json!(["quit"]));
-        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+        #[cfg(windows)]
+        {
+            m.send(json!(["quit"]));
+            tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+        }
         m.kill();
     }
     Ok(())

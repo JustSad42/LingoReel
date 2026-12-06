@@ -85,6 +85,7 @@ pub struct Component {
     pub size_mb: u32,
     pub required: bool,
     pub installed: bool,
+    pub external: bool,
     /// Where it was found, when it is one we did not download ourselves.
     pub note: String,
 }
@@ -202,6 +203,23 @@ struct DictSpec {
     size_mb: u32,
 }
 
+#[cfg(target_os = "macos")]
+fn specs() -> Vec<Spec> {
+    vec![
+        Spec {
+            id: "mpv", name: "Video player engine (libmpv)",
+            about: "Install with Homebrew on Apple silicon: brew install mpv ffmpeg",
+            size_mb: 0, required: true,
+        },
+        Spec {
+            id: "ffmpeg", name: "Media tools (FFmpeg and FFprobe)",
+            about: "Reads audio and subtitle tracks. Both tools are included in Homebrew's ffmpeg formula.",
+            size_mb: 0, required: true,
+        },
+    ]
+}
+
+#[cfg(not(target_os = "macos"))]
 fn specs() -> Vec<Spec> {
     let card = gpu();
     let gpu = !light();
@@ -268,9 +286,27 @@ pub fn whisper_dtw_preset() -> &'static str {
 const LLM_MODEL_FILE: &str = "google_gemma-3-4b-it-Q4_K_M.gguf";
 const LLM_LARGE_FILE: &str = "google_gemma-3-12b-it-Q4_K_M.gguf";
 
+#[cfg(target_os = "macos")]
+fn mac_tool(state: &AppState, name: &str) -> Option<PathBuf> {
+    find_file(&dir(state, "ffmpeg"), name)
+        .or_else(|| Some(Path::new("/opt/homebrew/bin").join(name)).filter(|p| p.is_file()))
+        .or_else(|| on_path(name))
+}
+
 /// Path of an installed component's main file, if present.
 pub fn locate(state: &AppState, id: &str) -> Option<PathBuf> {
     let d = dir(state, id);
+    #[cfg(target_os = "macos")]
+    match id {
+        "mpv" => return find_file(&d, "libmpv.dylib").or_else(|| {
+            Some(PathBuf::from("/opt/homebrew/opt/mpv/lib/libmpv.dylib")).filter(|p| p.is_file())
+        }),
+        "ffmpeg" => return mac_tool(state, "ffmpeg").filter(|_| mac_tool(state, "ffprobe").is_some()),
+        "ffprobe" => return mac_tool(state, "ffprobe"),
+        "whisper" | "whisper-model" | "llama" | "llm-model" | "llm-model-large" | "piper" => return None,
+        id if id.starts_with("voice-") => return None,
+        _ => {}
+    }
     match id {
         "mpv" => find_file(&d, "mpv.exe"),
         "ffmpeg" => find_file(&d, "ffmpeg.exe").or_else(|| on_path("ffmpeg.exe")),
@@ -292,6 +328,12 @@ pub fn locate(state: &AppState, id: &str) -> Option<PathBuf> {
 }
 
 pub fn require(state: &AppState, id: &str) -> anyhow::Result<PathBuf> {
+    #[cfg(target_os = "macos")]
+    if matches!(id, "mpv" | "ffmpeg" | "ffprobe") {
+        return locate(state, id).with_context(|| format!(
+            "Could not find {id}. Run brew install mpv ffmpeg and check Setup."
+        ));
+    }
     locate(state, id).ok_or_else(|| anyhow!("Component '{id}' is not installed. Open Setup to download it."))
 }
 
@@ -308,7 +350,9 @@ fn describe(state: &AppState, id: &str, name: &str, about: &str, size_mb: u32, r
         size_mb,
         required,
         installed: found.is_some(),
+        external: cfg!(target_os = "macos") && matches!(id, "mpv" | "ffmpeg"),
         note: match (&found, ours) {
+            (Some(p), false) if cfg!(target_os = "macos") => format!("Found at {}", p.display()),
             (Some(p), false) => format!("Using the copy already on this PC: {}", p.display()),
             _ => String::new(),
         },
@@ -371,6 +415,13 @@ async fn ours(state: &AppState, name: &str) -> anyhow::Result<Source> {
 /// The file(s) to download for a component. mpv builds are published daily and old ones are
 /// removed, so that one (like FFmpeg) is resolved through the GitHub API at install time.
 async fn sources(state: &AppState, id: &str) -> anyhow::Result<Vec<Source>> {
+    #[cfg(target_os = "macos")]
+    if !id.starts_with("dict-") {
+        if matches!(id, "mpv" | "ffmpeg") {
+            bail!("Install the Apple silicon media tools with brew install mpv ffmpeg.");
+        }
+        bail!("This component is unavailable in the macOS preview.");
+    }
     Ok(match id {
         "mpv" => vec![released(state, "shinchiro/mpv-winbuild-cmake", "latest", |n| n.starts_with("mpv-x86_64-2") && n.ends_with(".7z")).await?],
         "ffmpeg" => vec![released(state, "BtbN/FFmpeg-Builds", "tags/latest", |n| n == "ffmpeg-master-latest-win64-gpl.zip").await?],
