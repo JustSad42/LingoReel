@@ -14,7 +14,7 @@ async function runMacPlaybackSmoke(fixture) {
     throw new Error(description + " | " + document.body.innerText.slice(-1800));
   };
   const button = (text) => Array.from(document.querySelectorAll("button"))
-    .find((node) => node.textContent.trim().startsWith(text));
+    .find((node) => node.textContent.trim().normalize().startsWith(text.normalize()));
   const click = async (text) => (await until(() => button(text), "Missing button " + text)).click();
   const key = (key) => document.body.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
   const track = {};

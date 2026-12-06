@@ -18,6 +18,7 @@ import sys
 settings = {
     "folders": [os.environ["LINGOREEL_SMOKE_FIXTURE"]],
     "tourDone": True,
+    "lastVersion": json.load(open("src-tauri/tauri.conf.json"))["version"],
     "pauseOnHover": False,
     "prepareNext": False,
     "align": False,
@@ -28,7 +29,7 @@ with sqlite3.connect(sys.argv[1]) as db:
     db.execute("INSERT INTO settings VALUES('settings', ?)", (json.dumps(settings),))
 PY
 
-src-tauri/target/debug/lingoreel > "$evidence/app.log" 2>&1 &
+PATH=/usr/bin:/bin:/usr/sbin:/sbin src-tauri/target/debug/lingoreel > "$evidence/app.log" 2>&1 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
 result=""
@@ -43,13 +44,13 @@ printf '%s\n' "${result:-App did not report a playback test result}" | tee "$evi
 if window="$(swift tools/macos-smoke/window-id.swift "$pid")"; then
   screencapture -x -o -l "$window" "$evidence/player.png" || true
 fi
-[[ "$result" == PASS ]]
+if [[ "$result" != PASS ]]; then exit 1; fi
 
 # Verify that the composited window contains the saturated moving bars from the fixture.
 # Sample the middle of the image, above the subtitles and dictionary.
 test -s "$evidence/player.png"
 ffmpeg -hide_banner -loglevel error -i "$evidence/player.png" \
-  -vf 'crop=iw*0.7:ih*0.25:iw*0.15:ih*0.32,scale=24:12:flags=area' \
+  -vf 'crop=iw*0.9:ih*0.25:iw*0.05:ih*0.32,scale=24:12:flags=area' \
   -c:v rawvideo -pix_fmt rgb24 -f rawvideo "$evidence/pixels.rgb"
 python3 - "$evidence/pixels.rgb" <<'PY'
 import sys
