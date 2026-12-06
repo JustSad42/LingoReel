@@ -23,6 +23,7 @@ let zoom = 1;
 
 type Ctx = {
   settings: Settings;
+  macPreview: boolean;
   save: (patch: Partial<Settings>) => void;
   /** lemma -> status for the target language */
   words: Map<string, number>;
@@ -40,6 +41,7 @@ export const useApp = () => useContext(AppCtx);
 type View = "library" | "queue" | "review" | "words" | "setup" | "settings";
 
 export default function App() {
+  const [macPreview, setMacPreview] = useState(false);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [words, setWordMap] = useState<Map<string, number>>(new Map());
   const [view, setView] = useState<View>("library");
@@ -62,7 +64,9 @@ export default function App() {
       const merged: Settings = { ...DEFAULTS, ...stored };
       if (!merged.clientId) merged.clientId = crypto.randomUUID();
       // First start gets the tour; after an update, the list of what changed.
-      const { version } = await api.info();
+      const { version, macPreview } = await api.info();
+      setMacPreview(macPreview);
+      if (!macPreview) check().then(setUpdate).catch(() => {});
       const existing = !!stored.clientId;
       if (!merged.tourDone && !existing) setTour(true);
       else if (merged.lastVersion !== version) {
@@ -76,7 +80,6 @@ export default function App() {
       const comps = await api.components();
       if (comps.some((c) => c.required && !c.installed)) setView("setup");
     })();
-    check().then(setUpdate).catch(() => {});
   }, []);
 
   const lang = settings?.targetLang;
@@ -133,12 +136,12 @@ export default function App() {
     () =>
       settings
         ? {
-            settings, save, words, setWords, toast, play: setPlaying,
+            settings, macPreview, save, words, setWords, toast, play: setPlaying,
             showTour: () => setTour(true),
             showChanges: () => api.info().then(({ version }) => setChanges(changesSince("", version))),
           }
         : null,
-    [settings, save, words, setWords, toast],
+    [settings, macPreview, save, words, setWords, toast],
   );
 
   useEffect(() => {

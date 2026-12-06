@@ -2,7 +2,7 @@
 
 Learn a language by watching the movies and series you already own.
 
-LingoReel is a Windows desktop player that shows subtitles in the language you are
+LingoReel is a desktop player that shows subtitles in the language you are
 learning and in English at the same time, lights up each word as it is spoken, and
 lets you click any word for its meaning. It plays from your Plex library or from
 plain folders of video files.
@@ -28,6 +28,38 @@ No administrator rights are needed. On first start a short tour explains the app
 Setup screen downloads the player engine, dictionary and (optionally) speech recognition
 and a local language model. Choose Light setup for a smaller first download. After that
 the app works offline, updates itself and shows what changed.
+
+### macOS Apple silicon preview
+
+The preview uses Homebrew's native libmpv, FFmpeg and FFprobe. Install the tools in Terminal.
+
+```sh
+brew install mpv ffmpeg
+```
+
+Open the app, use Setup to download a dictionary and then choose a local video.
+For separate French and English subtitles, place `Movie.fr.srt` and
+`Movie.en.srt` next to `Movie.mp4`. The Library can scan a folder or open an individual video file.
+
+The preview concentrates on local video with bilingual subtitles and offline
+dictionary lookup. Whisper transcription, Piper, the local explanation model
+and microphone shadowing are outside this preview's tested features. Plex
+direct play is checked against a local protocol fixture. Sign-in and streaming
+from a real Plex server still need verification.
+
+To build on an Apple silicon Mac with Xcode command line tools, Rust and
+Node.js 22, run the following commands.
+
+```sh
+npm ci
+npm run dev:app
+npm run tauri -- build -- --locked
+```
+
+The DMG is under `src-tauri/target/release/bundle/dmg/`. The macOS Actions
+workflow generates a synthetic clip and runs the desktop playback check. The
+same fixture can be made locally with
+`bash tools/macos-smoke/fixture.sh "/tmp/LingoReel test films"`.
 
 ## What it does
 

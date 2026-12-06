@@ -43,6 +43,7 @@ pub struct AppState {
 fn app_info(app: tauri::AppHandle, state: tauri::State<AppState>) -> Value {
     json!({
         "version": app.package_info().version.to_string(),
+        "macPreview": cfg!(target_os = "macos"),
         "dataDir": state.dir.to_string_lossy(),
         "nvidia": components::has_nvidia(),
         "gpu": format!("{:?}", components::gpu()),
@@ -51,7 +52,20 @@ fn app_info(app: tauri::AppHandle, state: tauri::State<AppState>) -> Value {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(all(debug_assertions, target_os = "macos", feature = "macos-smoke-test"))]
+    let builder = builder.on_page_load(|webview, payload| {
+        if payload.event() == tauri::webview::PageLoadEvent::Finished && webview.label() == "main" {
+            if let Ok(fixture) = std::env::var("LINGOREEL_SMOKE_FIXTURE") {
+                let fixture = serde_json::to_string(&fixture).unwrap();
+                let script = include_str!("../../tools/macos-smoke/playback.js");
+                let _ = webview.eval(format!("{script}
+runMacPlaybackSmoke({fixture});"));
+            }
+        }
+    });
+
+    let app = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_process::init())
@@ -151,14 +165,18 @@ pub fn run() {
             }
             queue::stop(&state);
             for pid in state.children.lock().unwrap().drain() {
-                let mut c = std::process::Command::new("taskkill");
-                c.args(["/PID", &pid.to_string(), "/T", "/F"]);
                 #[cfg(windows)]
                 {
                     use std::os::windows::process::CommandExt;
-                    c.creation_flags(0x0800_0000);
+                    let _ = std::process::Command::new("taskkill")
+                        .args(["/PID", &pid.to_string(), "/T", "/F"])
+                        .creation_flags(0x0800_0000)
+                        .status();
                 }
-                let _ = c.status();
+                #[cfg(unix)]
+                let _ = std::process::Command::new("/bin/kill")
+                    .args(["-KILL", &pid.to_string()])
+                    .status();
             }
             if let Ok(mut g) = state.llm.try_lock() {
                 if let Some(s) = g.as_mut() {

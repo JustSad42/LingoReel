@@ -1188,7 +1188,17 @@ pub fn map_path(file: String, from: String, to: String) -> Option<String> {
     if from.is_empty() || to.is_empty() || !file.starts_with(&from) {
         return None;
     }
-    let rest = file[from.len()..].trim_start_matches(['/', '\\']).replace('/', "\\");
+    let suffix = &file[from.len()..];
+    let rest = suffix.trim_start_matches(['/', '\\']);
+    #[cfg(windows)]
+    let rest = rest.replace('/', "\\");
+    #[cfg(not(windows))]
+    let rest = {
+        if !from.ends_with(['/', '\\']) && !suffix.is_empty() && !suffix.starts_with(['/', '\\']) {
+            return None;
+        }
+        rest.replace('\\', "/")
+    };
     let mapped = Path::new(&to).join(rest);
     mapped.exists().then(|| mapped.to_string_lossy().to_string())
 }

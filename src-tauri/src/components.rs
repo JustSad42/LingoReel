@@ -20,6 +20,12 @@ const LLM_LARGE_REPO: &str = "https://huggingface.co/bartowski/google_gemma-3-12
 /// SHA-256 of every file with a fixed version, by file name. Most of these are programs we then run:
 /// nothing is used unless it matches. Update the hash together with the version it belongs to.
 const PINNED: &[(&str, &str)] = &[
+    ("dict-de.sqlite.gz", "4accf62d7878d410206dc6e57b73f8e9e6d322414abef823294d6f740dcfc469"),
+    ("dict-es.sqlite.gz", "b177df1f423c0df4d636f8906f679532bf57660dc031864f6d0a2d33e76dfde4"),
+    ("dict-fr.sqlite.gz", "69718b58bc263281e05d579b94b5383368e165cd61f4e617fdd4bacabeafeb42"),
+    ("dict-it.sqlite.gz", "bbf97bd5dddeb159364b13537012961fcd236f199d0a2b78e4f7a79cac80719a"),
+    ("dict-ja.sqlite.gz", "1731418c023dbba659be67fa9fd0ac85787311c8812c3b05f0c755c3ab2b4d00"),
+    ("dict-pt.sqlite.gz", "a54adf77d2e8b227b350b3d61a9b9caaead2e4da4a5d4a97a0aebe4e08d62c83"),
     ("whisper-bin-x64.zip", "49dcc16de826f20bd53d44f947a1ae49dfa81f86cad67a64d80820cb192d674a"),
     ("whisper-cublas-12.4.0-bin-x64.zip", "443110ddaad70d4290ab2e77179e31cf712035bbc4fad56bb4519a90c917b39c"),
     ("llama-b12304-bin-win-vulkan-x64.zip", "d8b990953aca480412581521045a52f7263db84c5f2cbb89ada9aa47413ce6b1"),
@@ -85,6 +91,7 @@ pub struct Component {
     pub size_mb: u32,
     pub required: bool,
     pub installed: bool,
+    pub external: bool,
     /// Where it was found, when it is one we did not download ourselves.
     pub note: String,
 }
@@ -202,6 +209,23 @@ struct DictSpec {
     size_mb: u32,
 }
 
+#[cfg(target_os = "macos")]
+fn specs() -> Vec<Spec> {
+    vec![
+        Spec {
+            id: "mpv", name: "Video player engine (libmpv)",
+            about: "Install with Homebrew on Apple silicon: brew install mpv ffmpeg",
+            size_mb: 0, required: true,
+        },
+        Spec {
+            id: "ffmpeg", name: "Media tools (FFmpeg and FFprobe)",
+            about: "Reads audio and subtitle tracks. Both tools are included in Homebrew's ffmpeg formula.",
+            size_mb: 0, required: true,
+        },
+    ]
+}
+
+#[cfg(not(target_os = "macos"))]
 fn specs() -> Vec<Spec> {
     let card = gpu();
     let gpu = !light();
@@ -268,9 +292,27 @@ pub fn whisper_dtw_preset() -> &'static str {
 const LLM_MODEL_FILE: &str = "google_gemma-3-4b-it-Q4_K_M.gguf";
 const LLM_LARGE_FILE: &str = "google_gemma-3-12b-it-Q4_K_M.gguf";
 
+#[cfg(target_os = "macos")]
+fn mac_tool(state: &AppState, name: &str) -> Option<PathBuf> {
+    find_file(&dir(state, "ffmpeg"), name)
+        .or_else(|| Some(Path::new("/opt/homebrew/bin").join(name)).filter(|p| p.is_file()))
+        .or_else(|| on_path(name))
+}
+
 /// Path of an installed component's main file, if present.
 pub fn locate(state: &AppState, id: &str) -> Option<PathBuf> {
     let d = dir(state, id);
+    #[cfg(target_os = "macos")]
+    match id {
+        "mpv" => return find_file(&d, "libmpv.dylib").or_else(|| {
+            Some(PathBuf::from("/opt/homebrew/opt/mpv/lib/libmpv.dylib")).filter(|p| p.is_file())
+        }),
+        "ffmpeg" => return mac_tool(state, "ffmpeg").filter(|_| mac_tool(state, "ffprobe").is_some()),
+        "ffprobe" => return mac_tool(state, "ffprobe"),
+        "whisper" | "whisper-model" | "llama" | "llm-model" | "llm-model-large" | "piper" => return None,
+        id if id.starts_with("voice-") => return None,
+        _ => {}
+    }
     match id {
         "mpv" => find_file(&d, "mpv.exe"),
         "ffmpeg" => find_file(&d, "ffmpeg.exe").or_else(|| on_path("ffmpeg.exe")),
@@ -292,6 +334,12 @@ pub fn locate(state: &AppState, id: &str) -> Option<PathBuf> {
 }
 
 pub fn require(state: &AppState, id: &str) -> anyhow::Result<PathBuf> {
+    #[cfg(target_os = "macos")]
+    if matches!(id, "mpv" | "ffmpeg" | "ffprobe") {
+        return locate(state, id).with_context(|| format!(
+            "Could not find {id}. Run brew install mpv ffmpeg and check Setup."
+        ));
+    }
     locate(state, id).ok_or_else(|| anyhow!("Component '{id}' is not installed. Open Setup to download it."))
 }
 
@@ -308,7 +356,9 @@ fn describe(state: &AppState, id: &str, name: &str, about: &str, size_mb: u32, r
         size_mb,
         required,
         installed: found.is_some(),
+        external: cfg!(target_os = "macos") && matches!(id, "mpv" | "ffmpeg"),
         note: match (&found, ours) {
+            (Some(p), false) if cfg!(target_os = "macos") => format!("Found at {}", p.display()),
             (Some(p), false) => format!("Using the copy already on this PC: {}", p.display()),
             _ => String::new(),
         },
@@ -371,6 +421,13 @@ async fn ours(state: &AppState, name: &str) -> anyhow::Result<Source> {
 /// The file(s) to download for a component. mpv builds are published daily and old ones are
 /// removed, so that one (like FFmpeg) is resolved through the GitHub API at install time.
 async fn sources(state: &AppState, id: &str) -> anyhow::Result<Vec<Source>> {
+    #[cfg(target_os = "macos")]
+    if !id.starts_with("dict-") {
+        if matches!(id, "mpv" | "ffmpeg") {
+            bail!("Install the Apple silicon media tools with brew install mpv ffmpeg.");
+        }
+        bail!("This component is unavailable in the macOS preview.");
+    }
     Ok(match id {
         "mpv" => vec![released(state, "shinchiro/mpv-winbuild-cmake", "latest", |n| n.starts_with("mpv-x86_64-2") && n.ends_with(".7z")).await?],
         "ffmpeg" => vec![released(state, "BtbN/FFmpeg-Builds", "tags/latest", |n| n == "ffmpeg-master-latest-win64-gpl.zip").await?],
@@ -386,6 +443,12 @@ async fn sources(state: &AppState, id: &str) -> anyhow::Result<Vec<Source>> {
         ))?],
         "llm-model-large" => vec![pinned(format!("{LLM_LARGE_REPO}/{LLM_LARGE_FILE}"))?],
         "llm-model" => vec![pinned(format!("{LLM_REPO}/{LLM_MODEL_FILE}"))?],
+        // These versioned files can be verified without an anonymous GitHub API call.
+        #[cfg(target_os = "macos")]
+        id if id.starts_with("dict-") => vec![pinned(format!(
+            "https://github.com/JustSad42/LingoReel/releases/download/data-v1/{id}.sqlite.gz"
+        ))?],
+        #[cfg(not(target_os = "macos"))]
         id if id.starts_with("dict-") => vec![ours(state, &format!("{id}.sqlite.gz")).await?],
         "piper" => vec![pinned(PIPER_URL.into())?],
         id if id.starts_with("voice-") => {
@@ -503,6 +566,9 @@ mod tests {
     fn every_fixed_file_has_a_checksum() {
         for (name, sha) in PINNED {
             assert!(sha.len() == 64 && sha.bytes().all(|b| b.is_ascii_hexdigit()), "{name}");
+        }
+        for (code, _, _) in LANGUAGES {
+            assert!(pinned(format!("dict-{code}.sqlite.gz")).is_ok());
         }
         for (_, folder, file) in VOICES {
             assert!(pinned(format!("{VOICE_BASE}/{folder}/{file}.onnx")).is_ok());

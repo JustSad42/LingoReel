@@ -70,6 +70,7 @@ export type Component = {
   size_mb: number;
   required: boolean;
   installed: boolean;
+  external: boolean;
   note: string;
 };
 export type UnknownWord = { lemma: string; count: number; rank: number | null; gloss: string; example: string };
@@ -258,7 +259,7 @@ export const DEFAULTS: Settings = {
 export const STATUS = ["New", "Learning", "Known", "Ignored"];
 
 export const api = {
-  info: () => invoke<{ version: string; dataDir: string; nvidia: boolean }>("app_info"),
+  info: () => invoke<{ version: string; dataDir: string; nvidia: boolean; macPreview: boolean }>("app_info"),
   settingsGet: () => invoke<Partial<Settings>>("settings_get"),
   settingsSet: (value: Settings) => invoke("settings_set", { value }),
   wordsAll: (lang: string) => invoke<[string, number][]>("words_all", { lang }),

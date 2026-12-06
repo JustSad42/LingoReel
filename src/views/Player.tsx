@@ -79,7 +79,7 @@ function trackLabel(t: SubTrack): string {
 }
 
 export default function Player({ media, onExit }: { media: MediaReq; onExit: () => void }) {
-  const { settings, save, words, setWords, toast, play } = useApp();
+  const { settings, save, words, setWords, toast, play, macPreview } = useApp();
   const lang = settings.targetLang;
 
   const [phase, setPhase] = useState<"loading" | "choose" | "preparing" | "playing">("loading");
@@ -164,6 +164,7 @@ export default function Player({ media, onExit }: { media: MediaReq; onExit: () 
   // ---------- start-up ----------
   const startPlayback = useCallback(
     async (p: Prepared) => {
+      await api.mpvStart();
       setPrepared(p);
       setPhase("playing");
       const saved = (await api.progressAll()).find(([k]) => k === media.key);
@@ -190,10 +191,9 @@ export default function Player({ media, onExit }: { media: MediaReq; onExit: () 
         api.llmStatus().then((s) => setLlm(s.available));
         api.ttsReady(lang).then(setTtsOk).catch(() => {});
         api.ttsReady("en").then(setTtsEn).catch(() => {});
-        await api.mpvStart();
         const existing = await api.prepared(media.key);
         if (cancelled) return;
-        if (existing && existing.lang === lang) startPlayback(existing);
+        if (existing && existing.lang === lang) await startPlayback(existing);
         else setPhase("choose");
       } catch (e) {
         setPrepError(String(e));
@@ -233,7 +233,7 @@ export default function Player({ media, onExit }: { media: MediaReq; onExit: () 
       const p = await api.prepared(media.key);
       if (!p) throw new Error("Preparation finished but its result could not be read.");
       if (p.note) toast(p.note);
-      startPlayback(p);
+      await startPlayback(p);
     } catch (e) {
       setPrepError(String(e).replace(/^Error: /, ""));
       setPhase("choose");
@@ -922,6 +922,7 @@ export default function Player({ media, onExit }: { media: MediaReq; onExit: () 
 
   // ---------- shadowing ----------
   const startShadow = () => {
+    if (macPreview) return;
     const ci = currentLine();
     if (ci < 0) return;
     const cue = cuesRef.current[ci];
@@ -1716,9 +1717,11 @@ export default function Player({ media, onExit }: { media: MediaReq; onExit: () 
               <button className="icon-btn" onClick={nextLine} title="Next line (D or →)">
                 <Icon name="next" />
               </button>
-              <button className="icon-btn" onClick={startShadow} title="Shadowing: hear the line, then record yourself (R)">
-                <Icon name="mic" />
-              </button>
+              {!macPreview && (
+                <button className="icon-btn" onClick={startShadow} title="Shadowing: hear the line, then record yourself (R)">
+                  <Icon name="mic" />
+                </button>
+              )}
               {ttsOk && (
                 <button className="icon-btn" onClick={hearLine} title="Hear this line read aloud (H)">
                   <Icon name="speak" />
