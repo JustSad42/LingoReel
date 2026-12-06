@@ -47,6 +47,8 @@ jobs:
           CARGO_PROFILE_DEV_DEBUG: "0"
         run: npm run tauri -- build --debug --no-bundle --features macos-smoke-test --config tools/macos-smoke/tauri.conf.json -- --locked
       - name: Exercise the real player in an Apple silicon desktop session
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: bash tools/macos-smoke/run.sh
       - uses: actions/upload-artifact@v4
         if: always()

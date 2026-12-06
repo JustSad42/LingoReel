@@ -33,13 +33,10 @@ async function runMacPlaybackSmoke(fixture) {
     const unlisten = await event.listen("mpv", ({ payload }) => {
       if (payload.event === "property-change") track[payload.name] = payload.data;
     });
-    stage = "download dictionary";
-    const french = (await invoke("components_status")).find(({ id }) => id === "dict-fr");
-    if (!french.installed) {
-      await click("Download all");
-      await until(() => button("Go to library")?.disabled === false, "Setup did not complete", 90000);
-      await click("Go to library");
-    }
+    stage = "detect media tools and dictionary";
+    const components = await invoke("components_status");
+    const missing = components.filter(({ required, installed }) => required && !installed);
+    if (missing.length) throw new Error("Setup is missing " + missing.map(({ id }) => id).join(", "));
     stage = "sidecar playback";
     await click(fixture.split("/").pop());
     await play("LingoReel café");

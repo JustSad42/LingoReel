@@ -8,7 +8,14 @@ mkdir -p "$evidence"
 sw_vers > "$evidence/macos-version.txt"
 test ! -e "$data"
 bash tools/macos-smoke/fixture.sh "$LINGOREEL_SMOKE_FIXTURE"
-mkdir "$data"
+mkdir -p "$data/components/dict"
+asset="$RUNNER_TEMP/dict-fr.sqlite.gz"
+digest="$(gh release view data-v1 --repo "$GITHUB_REPOSITORY" --json assets \
+  --jq '.assets[] | select(.name == "dict-fr.sqlite.gz") | .digest')"
+[[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+gh release download data-v1 --repo "$GITHUB_REPOSITORY" --pattern dict-fr.sqlite.gz --output "$asset"
+printf '%s  %s\n' "${digest#sha256:}" "$asset" | shasum -a 256 --check
+gzip -dc "$asset" > "$data/components/dict/dict-fr.sqlite"
 python3 - "$data/lingoreel.sqlite" <<'PY'
 import json
 import os
